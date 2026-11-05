@@ -377,9 +377,9 @@ function shelfActionOverlay() {
 
 function tabbar(active) {
   return `<nav class="tabbar" aria-label="主导航">
-    <button class="tab ${active === "shelf" ? "active" : ""}" data-nav="shelf">${uiIcon("shelf")}<span>书架</span></button>
-    <button class="tab ${active === "search" ? "active" : ""}" data-nav="search">${uiIcon("search")}<span>找书</span></button>
-    <button class="tab ${active === "settings" ? "active" : ""}" data-nav="settings">${uiIcon("settings")}<span>我的</span></button>
+    <button class="tab ${active === "shelf" ? "active" : ""}" data-nav="shelf" aria-current="${active === "shelf" ? "page" : "false"}">${uiIcon("shelf")}<span>书架</span></button>
+    <button class="tab ${active === "search" ? "active" : ""}" data-nav="search" aria-current="${active === "search" ? "page" : "false"}">${uiIcon("search")}<span>找书</span></button>
+    <button class="tab ${active === "settings" ? "active" : ""}" data-nav="settings" aria-current="${active === "settings" ? "page" : "false"}">${uiIcon("settings")}<span>我的</span></button>
   </nav>`;
 }
 
@@ -425,12 +425,12 @@ function onlineCoverUrl(coverId, size = "M") {
 }
 
 const generatedCoverThemes = [
-  ["#d9e4d5", "#c2d0b9", "#35503b"],
-  ["#dfe4e7", "#c5d1d7", "#3b5360"],
-  ["#ebe0d6", "#d9c3b2", "#6d5141"],
-  ["#e5dfe8", "#d0c5d7", "#5f4e6c"],
-  ["#e9e3d1", "#d6c9a9", "#6c5d36"],
-  ["#dbe7e2", "#b7cec4", "#3e5e51"]
+  ["#9FB8A7", "#BED0C2", "#244737"],
+  ["#A2B6C0", "#CCDAE0", "#2A4656"],
+  ["#C4B5A7", "#DFD2C4", "#5A4539"],
+  ["#B6ACBB", "#DCD3DF", "#4D405C"],
+  ["#BAB89C", "#D9D8BF", "#4B4B32"],
+  ["#A3BCB4", "#C8DCD2", "#284D42"]
 ];
 
 function generatedCoverIndex(book) {
@@ -442,37 +442,37 @@ function generatedCoverIndex(book) {
 
 function bookCoverMarkup(book, className = "") {
   const coverUrl = onlineCoverUrl(book?.coverId, "M");
-  const generated = !coverUrl;
   const colors = generatedCoverThemes[generatedCoverIndex(book)];
-  const style = generated ? ` style="--cover-deep:${colors[0]};--cover-mid:${colors[1]};--cover-light:${colors[2]}"` : "";
+  const style = !coverUrl ? ` style="--cover-deep:${colors[0]};--cover-mid:${colors[1]};--cover-light:${colors[2]}"` : "";
   const author = coverSearchAuthor(book);
-  return `<span class="cover ${className} ${coverUrl ? "has-image" : ""} ${generated ? "generated-cover" : ""}"${style}><span class="cover-ornament" aria-hidden="true">清如许</span><span class="cover-title">${escapeHTML(book?.title || "未命名小说")}</span>${generated && author ? `<span class="cover-author">${escapeHTML(author)}</span>` : ""}${coverUrl ? `<img src="${coverUrl}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>`;
+  const longTitle = Array.from(String(book?.title || "")).length > 8;
+  return `<span class="cover ${className} ${coverUrl ? "has-image" : "generated-cover"} ${longTitle ? "cover-title-long" : ""}" aria-hidden="true"${style}><span class="cover-spine"></span><span class="cover-title">${escapeHTML(book?.title || "未命名小说")}</span>${!coverUrl && author ? `<span class="cover-author">${escapeHTML(author)} 著</span>` : ""}<span class="cover-ornament">清如许</span>${coverUrl ? `<img src="${coverUrl}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>`;
 }
+
 
 function shelfScreen() {
   const book = lastBook();
   const progress = Math.round((book?.progress || 0) * 100);
   const currentChapter = book?.chapters?.[Math.max(0, Math.min(book?.readingPosition?.chapter || 0, (book?.chapters?.length || 1) - 1))]?.title || "";
-  const continueReading = book ? `<button class="now-reading" data-open-book="${book.id}">
-      ${bookCoverMarkup(book, "cover-mini")}
-      <span class="now-copy"><span class="continue-label">接着上次的故事</span><strong class="now-title">${escapeHTML(book.title)}</strong><span class="now-meta">${escapeHTML(currentChapter)}<span> · ${progress}%</span></span></span><span class="now-arrow">${uiIcon("arrow",18)}</span>
-    </button>` : "";
+  const continueReading = book ? `<button class="now-reading" data-open-book="${escapeHTML(book.id)}" aria-label="继续阅读《${escapeHTML(book.title)}》">
+    ${bookCoverMarkup(book, "cover-mini")}<span class="now-copy"><span class="continue-label">继续阅读</span><strong class="now-title">${escapeHTML(book.title)}</strong><span class="now-meta"><span class="now-chapter">${escapeHTML(currentChapter)}</span><span class="now-percent">${progress}%</span></span></span><span class="now-arrow" aria-hidden="true">${uiIcon("arrow",20)}</span>
+  </button>` : "";
   const normalizedQuery = normalizeShelfText(shelfQuery);
   const books = shelfBooksInDisplayOrder();
-  const matchedBooks = books.filter((item) => !normalizedQuery || shelfSearchText(item).includes(normalizedQuery));
+  const matchedBooks = books.filter(item => !normalizedQuery || shelfSearchText(item).includes(normalizedQuery));
   const shelfControls = library.length ? `<div class="shelf-controls">
-      <div class="shelf-search">${uiIcon("search",18)}<input id="shelf-query" value="${escapeHTML(shelfQuery)}" placeholder="在书架里找一找" autocomplete="off" aria-label="搜索本地书架" /><button id="shelf-query-clear" type="button" data-shelf-control="clear-search" aria-label="清除搜索" ${normalizedQuery ? "" : "hidden"}>×</button></div>
-      <div class="shelf-sort-row" aria-label="书架排序"><button class="${settings.shelfSort === "recent" ? "active" : ""}" data-shelf-sort="recent">最近阅读</button><button class="${settings.shelfSort === "imported" ? "active" : ""}" data-shelf-sort="imported">最近加入</button><button class="${settings.shelfSort === "title" ? "active" : ""}" data-shelf-sort="title">按书名</button></div>
-      <p class="shelf-search-result" id="shelf-search-result" ${normalizedQuery ? "" : "hidden"}>找到 ${matchedBooks.length} 本</p>
-    </div>` : "";
+    <div class="shelf-search">${uiIcon("search",19)}<input id="shelf-query" value="${escapeHTML(shelfQuery)}" placeholder="搜索书架中的书" autocomplete="off" aria-label="搜索本地书架" /><button id="shelf-query-clear" type="button" data-shelf-control="clear-search" aria-label="清除搜索" ${normalizedQuery ? "" : "hidden"}>×</button></div>
+    <div class="shelf-sort-row" aria-label="书架排序"><button class="${settings.shelfSort === "recent" ? "active" : ""}" data-shelf-sort="recent" aria-pressed="${settings.shelfSort === "recent"}">最近阅读</button><button class="${settings.shelfSort === "imported" ? "active" : ""}" data-shelf-sort="imported" aria-pressed="${settings.shelfSort === "imported"}">最近加入</button><button class="${settings.shelfSort === "title" ? "active" : ""}" data-shelf-sort="title" aria-pressed="${settings.shelfSort === "title"}">按书名</button></div>
+    <p class="shelf-search-result" id="shelf-search-result" ${normalizedQuery ? "" : "hidden"}>找到 ${matchedBooks.length} 本</p>
+  </div>` : "";
   return shell(`
-    <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="round-button" data-action="import" aria-label="导入小说">${uiIcon("plus")}</button></header>
-    <div class="page-heading"><h1>书架</h1><span>${library.length ? `${library.length} 本藏书` : "只收下，你想读的故事。"}</span></div>
-    ${continueReading}
-    ${shelfControls}
-    ${library.length ? `<div class="shelf-grid" id="shelf-grid">${books.map((item) => bookCard(item, normalizedQuery && !shelfSearchText(item).includes(normalizedQuery))).join("")}</div><p class="shelf-footnote">长按书封，可以整理这本书</p><section class="shelf-filter-empty" id="shelf-filter-empty" ${matchedBooks.length ? "hidden" : ""}>${uiIcon("search",28)}<strong>这本书还不在书架里</strong><p>换个关键词，或看看其他藏书。</p><button class="secondary-button" data-shelf-control="clear-search">查看全部</button></section>` : emptyShelf()}
+    <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="round-button import-action" data-action="import" aria-label="导入小说">${uiIcon("plus",18)}<span>导入</span></button></header>
+    <div class="page-heading"><h1>书架</h1><span>${library.length ? `${library.length} 本藏书` : "从一本喜欢的书开始"}</span></div>
+    ${continueReading}${shelfControls}
+    ${library.length ? `<div class="shelf-grid" id="shelf-grid">${books.map(item => bookCard(item, normalizedQuery && !shelfSearchText(item).includes(normalizedQuery))).join("")}</div><p class="shelf-footnote">长按书封，编辑书籍或检查更新</p><section class="shelf-filter-empty" id="shelf-filter-empty" ${matchedBooks.length ? "hidden" : ""}>${uiIcon("search",28)}<strong>没有找到这本书</strong><p>试试其他书名或作者。</p><button class="secondary-button" data-shelf-control="clear-search">查看全部</button></section>` : emptyShelf()}
   `, "shelf");
 }
+
 
 function bookCard(book, hidden = false) {
   const reading = bookReadingStatus(book);
@@ -508,8 +508,9 @@ function clearShelfSearch() {
 }
 
 function emptyShelf() {
-  return `<section class="empty-state shelf-empty"><div class="empty-book-art" aria-hidden="true"><span></span>${uiIcon("book",86)}</div><h2>把喜欢的故事，放在这里</h2><p>导入一本 TXT，或去找一本新书。<br>不必登录，慢慢读就好。</p><button class="primary-button" data-action="import">${uiIcon("plus",18)}导入小说</button><button class="empty-find" data-nav="search">去找一本书 ${uiIcon("arrow",14)}</button></section>`;
+  return `<section class="empty-state shelf-empty"><div class="empty-book-art" aria-hidden="true"><span class="empty-spine spine-one"></span><span class="empty-spine spine-two"></span><span class="empty-spine spine-three"></span></div><h2>导入你的第一本小说</h2><p>选择 TXT 文件，正文、书签和进度<br>保存在这台设备。</p><button class="primary-button" data-action="import">${uiIcon("plus",18)}导入小说</button><button class="empty-find" data-nav="search">在线找书</button></section>`;
 }
+
 
 function searchScreen() {
   if (!QrxSources.available) return shell(`<header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="text-button" data-action="import">导入</button></header><div class="page-heading"><h1>找书</h1><span>遇见下一段故事</span></div><div class="search-idle">${uiIcon("book",46)}<h2>连接自己的书源</h2><p>云端后台已经准备好。<br>先在“我的”中填写私人访问密钥。</p><button class="primary-button" data-nav="settings">连接私人书源</button><p>本地导入的小说，随时都能读。</p></div>`, "search");
@@ -521,13 +522,13 @@ function searchScreen() {
   if (onlineSearch.phase === "previewing") status = '<p class="online-status" role="status">正在读取目录与正文预览…</p>';
   if (onlineSearch.phase === "results" && !onlineSearch.results.length) status = `<p class="online-status">${onlineSearch.outcomes.some(o => o.status === "ok") ? "已接入的免费渠道暂无匹配作品；这不代表全网没有这本书。你仍可导入自己的 TXT。" : "免费渠道暂未返回有效结果，请查看连接详情；这不表示没有这本书。"}</p>`;
   if (onlineSearch.phase === "error") status = `<p class="online-error" role="alert">${escapeHTML(onlineSearch.message)}</p>`;
-  if (onlineSearch.phase === "idle") status = `<div class="search-idle">${uiIcon("book",46)}<h2>想读哪一本？</h2><p>书名或作者，都可以。<br>找到后，再选喜欢的渠道。</p></div>`;
+  if (onlineSearch.phase === "idle") status = `<div class="search-idle">${uiIcon("book",46)}<h2>想读哪一本？</h2><p>输入书名或作者，<br>找到后再选择阅读来源。</p></div>`;
   if (onlineSearch.phase === "success") status = `<div class="online-status" role="status">${isOnlineBook(library.find(book => book.id === onlineSearch.savedId)) ? "目录和首章已保存，后续章节阅读时联网加载。" : "正文已保存到这台设备。"}<button class="primary-button" data-open-book="${escapeHTML(onlineSearch.savedId)}">开始阅读</button></div>`;
   if (onlineSearch.phase === "cancelled") status = '<p class="online-status">已取消，未将未下载完整的内容加入书架。</p>';
   return shell(`
     <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="text-button" data-action="import">${uiIcon("upload",17)}导入</button></header>
     <div class="page-heading"><h1>找书</h1><span>遇见下一段故事</span></div>
-    <form class="search-box" id="search-form">${uiIcon("search",20)}<input id="book-query" placeholder="书名 / 作者" aria-label="搜索书名" value="${escapeHTML(onlineSearch.query)}" maxlength="100" autocomplete="off" enterkeyhint="search" ${busy ? "disabled" : ""} /><button aria-label="搜索" ${busy ? "disabled" : ""}>搜索</button></form>
+    <form class="search-box" id="search-form">${uiIcon("search",20)}<input id="book-query" placeholder="输入书名或作者" aria-label="搜索书名或作者" value="${escapeHTML(onlineSearch.query)}" maxlength="100" autocomplete="off" enterkeyhint="search" ${busy ? "disabled" : ""} /><button aria-label="搜索" ${busy ? "disabled" : ""}>搜索</button></form>
     ${status}
     ${onlineSearch.outcomes.length ? `<div class="search-results-caption"><span>${groupOnlineResults(onlineSearch.results).length} 部作品</span><details class="source-outcomes"><summary>${onlineSearch.outcomes.filter(o=>o.status==="ok").length} / ${onlineSearch.outcomes.length} 个渠道已响应</summary>${onlineSearch.outcomes.map(o => `<p class="${o.status === "ok" ? "online-status" : "online-error"}"><strong>${escapeHTML(o.name)}</strong> · ${o.status === "ok" ? `匹配 ${o.results.length} 项` : escapeHTML(o.error)}</p>`).join("")}</details></div>` : ""}
     ${busy && onlineSearch.phase !== "saving" ? '<button class="secondary-button" data-online-action="cancel">取消</button>' : ""}
@@ -556,8 +557,11 @@ function resultGroupCard(group, busy) {
 
 function privateSourceCard() {
   const config = QrxSources.configuration();
-  return `<article class="settings-card private-source-card"><h3>私人书源</h3><p>${config.configured ? '已保存此设备的连接密钥，可以前往找书。' : '连接自己的云端后台，电脑关机后也能找书。'}</p><span class="source-endpoint">${escapeHTML(config.url)}</span><form id="source-connect-form"><label for="source-private-key">访问密钥</label><input id="source-private-key" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="${config.configured ? '已保存；留空可测试连接' : '粘贴 Render 的 QRX_API_TOKEN'}" ${sourceConnection.busy ? 'disabled' : ''} /><p class="source-key-note">只保存在这台设备，不随书架备份导出。请勿分享密钥或包含密钥的截图。</p><button class="primary-button" ${sourceConnection.busy ? 'disabled' : ''}>${sourceConnection.busy ? '正在连接…' : config.configured ? '测试 / 更新连接' : '连接并保存'}</button></form>${sourceConnection.message ? `<p class="${sourceConnection.error ? 'online-error' : 'online-status'}" role="status">${escapeHTML(sourceConnection.message)}</p>` : ''}${config.configured ? '<div class="source-link-actions"><button class="text-button" data-nav="search">去找书 →</button><button class="text-button" data-forget-source>清除此设备密钥</button></div>' : ''}<details class="source-information"><summary>密钥在哪里？</summary><p>在 Render 的 Environment 页面复制 QRX_API_TOKEN 的值。免费后台休眠后，首次连接可能需要约一分钟。清除此设备密钥不会删除书籍，也不会撤销后台密钥；如需撤销，请到 Render 更换密钥。</p></details></article>`;
+  const expanded = !config.configured || sourceConnection.busy || sourceConnection.message;
+  return `<article class="settings-card private-source-card"><details class="connection-details" ${expanded ? "open" : ""}><summary><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><span><strong>私人书源</strong><small>${config.configured ? "密钥已保存在此设备" : "连接后可在线找书"}</small></span><span class="disclosure-chevron" aria-hidden="true">⌄</span></summary><div class="connection-body"><p>${config.configured ? "已保存此设备的连接密钥。可以测试连接或更新密钥。" : "填写私人访问密钥，连接你自己的书源后台。"}</p><span class="source-endpoint">${escapeHTML(config.url)}</span><form id="source-connect-form"><label for="source-private-key">访问密钥</label><input id="source-private-key" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="${config.configured ? "已保存；留空可测试连接" : "粘贴 Render 的 QRX_API_TOKEN"}" ${sourceConnection.busy ? "disabled" : ""} /><p class="source-key-note">仅保存在此设备，不随书架备份导出。请勿分享密钥或截图。</p><button class="primary-button" ${sourceConnection.busy ? "disabled" : ""}>${sourceConnection.busy ? "正在连接…" : config.configured ? "测试 / 更新连接" : "连接并保存"}</button></form>${sourceConnection.message ? `<p class="${sourceConnection.error ? "online-error" : "online-status"}" role="status">${escapeHTML(sourceConnection.message)}</p>` : ""}${config.configured ? '<div class="source-link-actions"><button class="text-button" data-nav="search">去找书</button><button class="text-button" data-forget-source>清除此设备密钥</button></div>' : ""}<details class="source-information"><summary>密钥在哪里？</summary><p>在 Render 的 Environment 页面复制 QRX_API_TOKEN 的值。免费后台休眠后，首次连接可能需要约一分钟。清除此设备密钥不会删除书籍，也不会撤销后台密钥；如需撤销，请到 Render 更换密钥。</p></details></div></details></article>`;
 }
+
+
 async function connectPrivateSource() {
   if (sourceConnection.busy) return;
   const input = document.querySelector('#source-private-key');
@@ -578,17 +582,23 @@ function settingsScreen() {
   const themeName = { bamboo: "竹影绿", paper: "纸本白", night: "松烟夜" }[settings.theme];
   return shell(`
     <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div></header>
-    <div class="page-heading"><h1>我的</h1><span>按自己的习惯读</span></div><p class="privacy-note">书架和阅读记录，只留在这台设备。</p>
+    <div class="page-heading"><h1>我的</h1><span>按自己的习惯读</span></div>
+    <p class="privacy-note">书架和阅读记录，只留在这台设备。</p>
     <div class="settings-group">
-      ${privateSourceCard()}
-      <article class="settings-card"><h3>阅读主题</h3><p>当前：${themeName}</p><div class="theme-options"><button class="theme-choice ${settings.theme === "bamboo" ? "selected" : ""}" data-theme="bamboo" aria-label="竹影绿"></button><button class="theme-choice ${settings.theme === "paper" ? "selected" : ""}" data-theme="paper" aria-label="纸本白"></button><button class="theme-choice ${settings.theme === "night" ? "selected" : ""}" data-theme="night" aria-label="松烟夜"></button></div></article>
-      <article class="settings-card"><h3>阅读方式</h3><p>默认左右翻页。点击阅读页中央可打开目录、书签和字号调整。</p></article>
-      <article class="settings-card"><h3>本地导入</h3><p>支持 UTF-8、GB18030、UTF-16 TXT；会在浏览器本地保存副本，不会移动或删除原文件。EPUB 阅读将在原生 App 阶段支持。</p><button class="primary-button" data-action="import">导入 TXT</button></article>
-      <article class="settings-card backup-card"><h3>书架备份</h3><p>把小说、进度、书签和阅读设置保存成一个本地文件。恢复时会安全合并，不清空现有书架。</p><span class="backup-summary">当前 ${library.length} 本书 · 不需要账号</span><div class="backup-actions"><button class="secondary-button" data-backup-action="choose">恢复备份</button><button class="primary-button" data-backup-action="export">导出备份</button></div></article>
-      <article class="settings-card"><h3>清如许 v36.8</h3><p>没有内置示例书，只留下你自己的藏书。搜索后选择免费渠道，已读章节随读缓存。</p></article>
+      <section class="settings-section" aria-labelledby="reading-preferences"><h2 id="reading-preferences">阅读偏好</h2><div class="settings-stack">
+        <article class="settings-card theme-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><div><h3>阅读主题</h3><p>当前：${themeName}</p></div></div><div class="theme-options"><button class="theme-choice ${settings.theme === "bamboo" ? "selected" : ""}" data-theme="bamboo" aria-label="竹影绿" aria-pressed="${settings.theme === "bamboo"}"><span>竹影绿</span></button><button class="theme-choice ${settings.theme === "paper" ? "selected" : ""}" data-theme="paper" aria-label="纸本白" aria-pressed="${settings.theme === "paper"}"><span>纸本白</span></button><button class="theme-choice ${settings.theme === "night" ? "selected" : ""}" data-theme="night" aria-label="松烟夜" aria-pressed="${settings.theme === "night"}"><span>松烟夜</span></button></div></article>
+        <article class="settings-card reading-help"><h3>左右翻页，轻点调节</h3><p>点击阅读页中央，打开目录、书签和字号设置。</p></article>
+      </div></section>
+      <section class="settings-section" aria-labelledby="local-library"><h2 id="local-library">本机书架</h2><div class="settings-stack">
+        <article class="settings-card import-settings"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("upload",21)}</span><div><h3>导入小说</h3><p>支持多种中文编码的 TXT，原文件不会改动。</p></div></div><button class="secondary-button" data-action="import">导入 TXT</button></article>
+        <article class="settings-card backup-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("shelf",21)}</span><div><h3>书架备份</h3><p>保存小说、进度、书签和阅读设置。</p></div></div><span class="backup-summary">当前 ${library.length} 本书；恢复时保留现有书架。</span><div class="backup-actions"><button class="secondary-button" data-backup-action="choose">恢复备份</button><button class="primary-button" data-backup-action="export">导出备份</button></div></article>
+      </div></section>
+      <section class="settings-section" aria-labelledby="source-settings"><h2 id="source-settings">书源与连接</h2>${privateSourceCard()}</section>
+      <article class="settings-card about-edition"><span class="edition-mark" aria-hidden="true">清</span><h3>清如许 v36.9</h3><p>无需注册，只留下自己的藏书。</p></article>
     </div>
   `, "settings");
 }
+
 
 function readerScreen() {
   const book = currentBook();

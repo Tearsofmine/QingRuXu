@@ -1,5 +1,5 @@
-const CACHE = "qingruxu-v36.8";
-const FILES = ["./", "./index.html", "./styles.css?v=36.8", "./upgrades.css?v=36.8", "./online-source.js?v=36.8", "./library-storage.js?v=36.8", "./app-upgrades.js?v=36.8", "./app.js?v=36.8", "./manifest.webmanifest?v=36.8", "./assets/icon.svg"];
+const CACHE = "qingruxu-v36.9";
+const FILES = ["./", "./index.html", "./styles.css?v=36.9", "./upgrades.css?v=36.9", "./design.css?v=36.9", "./online-source.js?v=36.9", "./library-storage.js?v=36.9", "./app-upgrades.js?v=36.9", "./app.js?v=36.9", "./manifest.webmanifest?v=36.9", "./assets/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
