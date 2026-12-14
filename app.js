@@ -37,6 +37,7 @@ let batteryManager;
 let readerBatteryLevel = null;
 let readerBatteryCharging = false;
 let shelfQuery = "";
+let shelfSearchOpen = false;
 let backupSession = emptyBackupSession();
 const paginationCache = [];
 let readerViewportHeight = window.innerHeight;
@@ -410,13 +411,10 @@ function shelfBooksInDisplayOrder(books = library) {
 }
 
 function bookReadingStatus(book) {
-  const progress = Math.round(clamp(Number(book?.progress) || 0, 0, 1) * 100);
-  const chapterIndex = clamp(Number(book?.readingPosition?.chapter) || 0, 0, Math.max(0, (book?.chapters?.length || 1) - 1));
-  const chapterTitle = book?.chapters?.[chapterIndex]?.title || "";
-  if (isOnlineBook(book)) return { label: `${book.lastReadAt ? chapterTitle : "按章阅读"} · 已缓存 ${book.chapters.filter(chapter => chapter.text.trim()).length}/${book.chapters.length} 章`, progress };
-  if (progress >= 100) return { label: "已读完", progress };
-  if (progress > 0 || book?.lastReadAt) return { label: chapterTitle ? `已读 ${progress}% · ${chapterTitle}` : `已读 ${progress}%`, progress };
-  return { label: "未开始", progress: 0 };
+  if (isOnlineBook(book)) return `已缓存 ${book.chapters.filter(chapter => chapter.text.trim()).length}/${book.chapters.length} 章`;
+  if (book.progress >= 1) return '已读完';
+  if (!book.lastReadAt && !book.progress) return '';
+  return `已读 ${Math.min(99,Math.round((book.progress || 0)*100))}%`;
 }
 
 function onlineCoverUrl(coverId, size = "M") {
@@ -440,43 +438,76 @@ function generatedCoverIndex(book) {
   return hash % generatedCoverThemes.length;
 }
 
+// Small woodcut landscapes use the same stable palette as the title slip.
+function landscape(theme) {
+  const pine = '<path d="M-1 1 0-51 2 1M0-56-6-41-2-43-10-31-3-34-14-19-4-23-16-8 0-15 16-8 5-23 14-19 3-34 10-31 2-43 6-41Z"/>';
+  if (theme === 2 || theme === 4) {
+    return `<svg class="woodcut" viewBox="0 0 180 270" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
+      <circle cx="58" cy="112" r="38" fill="var(--sun)" opacity=".92"/>
+      <path opacity=".21" d="M0 112 19 98 50 152 78 135 118 172 144 150 180 175V270H0Z"/>
+      <path opacity=".43" d="M0 200 52 162 85 176 127 149 163 174 180 157V270H0Z"/>
+      <path opacity=".75" d="m0 156 26 17 17-2 23 20 56 19 58-11v71H0Z"/>
+      <path d="M0 38Q61 56 80 83 56 57 0 45ZM0 51Q40 29 57 23L0 57ZM25 45Q40 66 65 71 40 61 30 44Z"/>
+      ${[[35,36],[42,29],[56,24],[49,32],[68,67],[73,74],[40,61],[55,53],[47,54],[29,55],[27,43],[20,68],[18,37],[80,86]].map(([x,y],i)=>`<ellipse cx="${x}" cy="${y}" rx="${i%3+3}" ry="2" transform="rotate(${i*47} ${x} ${y})"/>`).join('')}
+      <path d="M0 245 46 229 65 232 94 218 140 217 180 198V270H0Z"/>
+      <g transform="translate(45 234) scale(.89)">${pine}</g><g transform="translate(20 241) scale(1.55)">${pine}</g><g transform="translate(61 237) scale(.53)">${pine}</g>
+    </svg>`;
+  }
+  const shore = [
+    '<path d="M0 195q20-2 42 10l18 4 15 7-26-1 42 5-91 6Z"/><g transform="translate(31 201) scale(.81)">' + pine + '</g><g transform="translate(46 208) scale(.54)">' + pine + '</g><path d="M111 238q24 3 41-3l-9 6-24 1zm18-4 2-14 1 14z"/>',
+    '<path d="m0 226 28-11 33-3 29-10 43-5 27-12 20-8v93H0Z"/><path d="M68 212v-28h14v25m-8-40 2-12 2 12 9 5-8 2v3l12 5-16 3-16-3 12-5v-3l-8-2zm-9 22 9-3 12 3 6 1-15 3-17-2Z"/>',
+    '<path d="m0 171 13 4 12 17 13 2 5 13 8 2 6 16 34 9 24 4 65 5v27H0Z"/><g transform="translate(23 198) scale(1.25)">' + pine + '</g><g transform="translate(42 214) scale(.7)">' + pine + '</g>'
+  ][theme % 3];
+  return `<svg class="woodcut" viewBox="0 0 180 270" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
+    <circle cx="${theme%2 ? 50 : 63}" cy="${theme%2 ? 84 : 110}" r="19" fill="var(--sun)"/>
+    <path opacity=".2" d="M0 150 14 124 24 132 44 117 59 140 70 132 104 164 122 122 131 127 151 104 172 137 180 126V188H0Z"/>
+    <path opacity=".37" d="M0 111 12 122 20 143 43 155 56 150 76 170 105 161 114 147 122 151 141 135 158 145 180 132V176L106 181 58 174 0 190Z"/>
+    <path opacity=".59" d="m0 146 18 7 21 15 19 2 22 9 20 3-100 4zm180 2-23 5-16 11-26 10-11 7-28 6 104 4z"/>
+    <path opacity=".46" fill="none" stroke="currentColor" stroke-width=".85" d="M6 193h64m26 2h54m-109 4h51m-28 7h49m-32 12h99M12 231h51m42 15h49"/>
+    <path transform="translate(0 ${theme%2 ? -18 : 0})" d="M35 66q5-2 9 2 2-5 9-6-6 3-9 9-3-4-9-5m20-9q5-2 7 1 2-4 7-4-5 2-7 7-2-3-7-4"/>
+    ${shore}
+  </svg>`;
+}
+
 function bookCoverMarkup(book, className = "") {
   const coverUrl = onlineCoverUrl(book?.coverId, "M");
-  const colors = generatedCoverThemes[generatedCoverIndex(book)];
+  const theme = generatedCoverIndex(book);
+  const colors = generatedCoverThemes[theme];
   const style = !coverUrl ? ` style="--cover-deep:${colors[0]};--cover-mid:${colors[1]};--cover-light:${colors[2]}"` : "";
   const author = coverSearchAuthor(book);
   const longTitle = Array.from(String(book?.title || "")).length > 8;
-  return `<span class="cover ${className} ${coverUrl ? "has-image" : "generated-cover"} ${longTitle ? "cover-title-long" : ""}" aria-hidden="true"${style}><span class="cover-spine"></span><span class="cover-title">${escapeHTML(book?.title || "未命名小说")}</span>${!coverUrl && author ? `<span class="cover-author">${escapeHTML(author)} 著</span>` : ""}<span class="cover-ornament">清如许</span>${coverUrl ? `<img src="${coverUrl}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>`;
+  return `<span class="cover binding-${theme} ${className} ${coverUrl ? "has-image" : "generated-cover"} ${longTitle ? "cover-title-long" : ""}" aria-hidden="true"${style}>${!coverUrl && !className ? landscape(theme) : ""}<span class="cover-spine"></span><span class="cover-title">${escapeHTML(book?.title || "未命名小说")}</span>${!coverUrl && author ? `<span class="cover-author">${escapeHTML(author)} 著</span>` : ""}<span class="cover-ornament">清</span>${coverUrl ? `<img src="${coverUrl}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>`;
 }
 
 
 function shelfScreen() {
   const book = lastBook();
-  const progress = Math.round((book?.progress || 0) * 100);
+  const progress = book?.progress >= 1 ? 100 : Math.min(99, Math.round((book?.progress || 0) * 100));
   const currentChapter = book?.chapters?.[Math.max(0, Math.min(book?.readingPosition?.chapter || 0, (book?.chapters?.length || 1) - 1))]?.title || "";
-  const continueReading = book ? `<button class="now-reading" data-open-book="${escapeHTML(book.id)}" aria-label="继续阅读《${escapeHTML(book.title)}》">
-    ${bookCoverMarkup(book, "cover-mini")}<span class="now-copy"><span class="continue-label">继续阅读</span><strong class="now-title">${escapeHTML(book.title)}</strong><span class="now-meta"><span class="now-chapter">${escapeHTML(currentChapter)}</span><span class="now-percent">${progress}%</span></span></span><span class="now-arrow" aria-hidden="true">${uiIcon("arrow",20)}</span>
+  const continueReading = book && (book.lastReadAt || book.progress > 0) ? `<button class="now-reading" data-open-book="${escapeHTML(book.id)}" aria-label="继续阅读《${escapeHTML(book.title)}》">
+    <span class="ribbon" aria-hidden="true"></span><span class="now-copy"><strong class="now-title">${escapeHTML(book.title)}</strong><span class="now-meta"><span class="now-chapter">${escapeHTML(currentChapter)}</span><span class="now-percent">${progress}%</span></span></span><span class="resume">继续读 ${uiIcon("arrow",16)}</span>
   </button>` : "";
   const normalizedQuery = normalizeShelfText(shelfQuery);
   const books = shelfBooksInDisplayOrder();
   const matchedBooks = books.filter(item => !normalizedQuery || shelfSearchText(item).includes(normalizedQuery));
   const shelfControls = library.length ? `<div class="shelf-controls">
-    <div class="shelf-search">${uiIcon("search",19)}<input id="shelf-query" value="${escapeHTML(shelfQuery)}" placeholder="搜索书架中的书" autocomplete="off" aria-label="搜索本地书架" /><button id="shelf-query-clear" type="button" data-shelf-control="clear-search" aria-label="清除搜索" ${normalizedQuery ? "" : "hidden"}>×</button></div>
-    <div class="shelf-sort-row" aria-label="书架排序"><button class="${settings.shelfSort === "recent" ? "active" : ""}" data-shelf-sort="recent" aria-pressed="${settings.shelfSort === "recent"}">最近阅读</button><button class="${settings.shelfSort === "imported" ? "active" : ""}" data-shelf-sort="imported" aria-pressed="${settings.shelfSort === "imported"}">最近加入</button><button class="${settings.shelfSort === "title" ? "active" : ""}" data-shelf-sort="title" aria-pressed="${settings.shelfSort === "title"}">按书名</button></div>
+    <div class="shelf-search" id="shelf-filter" ${shelfSearchOpen || normalizedQuery ? "" : "hidden"}>${uiIcon("search",19)}<input id="shelf-query" value="${escapeHTML(shelfQuery)}" placeholder="搜索书架中的书" autocomplete="off" aria-label="搜索本地书架" /><button id="shelf-query-clear" type="button" data-shelf-control="clear-search" aria-label="清除搜索" ${normalizedQuery ? "" : "hidden"}>×</button></div>
+    <div class="library-line"><h2>藏书 <span>${library.length}</span></h2><details class="sort-options"><summary>${({recent:"最近阅读", imported:"最近加入", title:"按书名"})[settings.shelfSort]} <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg></summary>
+    <div class="shelf-sort-row" aria-label="书架排序"><button class="${settings.shelfSort === "recent" ? "active" : ""}" data-shelf-sort="recent" aria-pressed="${settings.shelfSort === "recent"}">最近阅读</button><button class="${settings.shelfSort === "imported" ? "active" : ""}" data-shelf-sort="imported" aria-pressed="${settings.shelfSort === "imported"}">最近加入</button><button class="${settings.shelfSort === "title" ? "active" : ""}" data-shelf-sort="title" aria-pressed="${settings.shelfSort === "title"}">按书名</button></div></details></div>
     <p class="shelf-search-result" id="shelf-search-result" ${normalizedQuery ? "" : "hidden"}>找到 ${matchedBooks.length} 本</p>
   </div>` : "";
   return shell(`
-    <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="round-button import-action" data-action="import" aria-label="导入小说">${uiIcon("plus",18)}<span>导入</span></button></header>
-    <div class="page-heading"><h1>书架</h1><span>${library.length ? `${library.length} 本藏书` : "从一本喜欢的书开始"}</span></div>
+    <header class="topbar"><h1 class="wordmark">清如许</h1><div class="shelf-actions">${library.length ? `<button aria-label="搜索书架" data-filter-toggle aria-expanded="${Boolean(shelfSearchOpen || normalizedQuery)}" aria-controls="shelf-filter">${uiIcon('search',22)}</button>` : ''}<button class="text-button" data-action="import" aria-label="导入小说">${uiIcon('plus',19)}导入</button></div></header>
+
     ${continueReading}${shelfControls}
-    ${library.length ? `<div class="shelf-grid" id="shelf-grid">${books.map(item => bookCard(item, normalizedQuery && !shelfSearchText(item).includes(normalizedQuery))).join("")}</div><p class="shelf-footnote">长按书封，编辑书籍或检查更新</p><section class="shelf-filter-empty" id="shelf-filter-empty" ${matchedBooks.length ? "hidden" : ""}>${uiIcon("search",28)}<strong>没有找到这本书</strong><p>试试其他书名或作者。</p><button class="secondary-button" data-shelf-control="clear-search">查看全部</button></section>` : emptyShelf()}
+    ${library.length ? `<div class="shelf-grid" id="shelf-grid">${books.map(item => bookCard(item, normalizedQuery && !shelfSearchText(item).includes(normalizedQuery))).join("")}</div><p class="shelf-footnote">长按书封管理藏书</p><section class="shelf-filter-empty" id="shelf-filter-empty" ${matchedBooks.length ? "hidden" : ""}>${uiIcon("search",28)}<strong>没有找到这本书</strong><p>试试其他书名或作者。</p><button class="secondary-button" data-shelf-control="clear-search">查看全部</button></section>` : emptyShelf()}
   `, "shelf");
 }
 
 
 function bookCard(book, hidden = false) {
-  const reading = bookReadingStatus(book);
-  return `<button class="book-card" data-open-book="${book.id}" data-shelf-book data-shelf-search="${escapeHTML(shelfSearchText(book))}" aria-label="打开《${escapeHTML(book.title)}》，长按可管理" ${hidden ? "hidden" : ""}>${bookCoverMarkup(book)}<span class="book-title">${escapeHTML(book.title)}</span><span class="book-author">${escapeHTML(book.author)}</span><span class="book-reading"><span class="book-reading-label">${escapeHTML(reading.label)}</span><span class="book-reading-track"><i style="width:${reading.progress}%"></i></span></span></button>`;
+  const label = bookReadingStatus(book);
+  return `<button class="book-card" data-open-book="${escapeHTML(book.id)}" data-shelf-book data-shelf-search="${escapeHTML(shelfSearchText(book))}" aria-label="打开《${escapeHTML(book.title)}》，长按可管理" ${hidden ? "hidden" : ""}>${bookCoverMarkup(book)}<span class="book-title">${escapeHTML(book.title)}</span><span class="book-author">${escapeHTML(book.author)}</span><span class="book-reading"><span class="book-reading-label">${escapeHTML(label)}</span></span></button>`;
 }
 
 function filterShelfBooks(query) {
@@ -513,27 +544,32 @@ function emptyShelf() {
 
 
 function searchScreen() {
-  if (!QrxSources.available) return shell(`<header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="text-button" data-action="import">导入</button></header><div class="page-heading"><h1>找书</h1><span>遇见下一段故事</span></div><div class="search-idle">${uiIcon("book",46)}<h2>连接自己的书源</h2><p>云端后台已经准备好。<br>先在“我的”中填写私人访问密钥。</p><button class="primary-button" data-nav="settings">连接私人书源</button><p>本地导入的小说，随时都能读。</p></div>`, "search");
+  if (QrxSources.configuration().restoring) return shell('<p class="online-status" role="status">正在读取本机连接…</p>',"search");
+  if (!QrxSources.available) return shell(`<header class="topbar"><h1 class="wordmark">找书</h1><button class="text-button" data-action="import">导入</button></header><div class="search-idle">${uiIcon("book",46)}<h2>连接私人书源</h2><p>在这台设备上保存密钥后，<br>下次打开就能直接找书。</p><button class="primary-button" data-nav="settings">去连接</button></div>`, "search");
   const busy = ["searching", "previewing", "downloading", "saving"].includes(onlineSearch.phase);
   const preview = onlineSearch.preview;
   const progress = onlineSearch.progress;
   let status = "";
-  if (onlineSearch.phase === "searching") status = '<p class="online-status" role="status">正在自动查询已接入的免费渠道…</p>';
+  if (onlineSearch.phase === "searching") {
+    const pending = onlineSearch.total - onlineSearch.outcomes.length;
+    const label = pending ? `还有 ${pending} 个渠道正在查询` : onlineSearch.slow ? "后台可能正在唤醒，请稍候…" : "正在查询免费渠道…";
+    status = `<div class="search-pending"><span role="status">${label}</span><button class="text-button" data-online-action="cancel">停止</button></div>`;
+  }
   if (onlineSearch.phase === "previewing") status = '<p class="online-status" role="status">正在读取目录与正文预览…</p>';
   if (onlineSearch.phase === "results" && !onlineSearch.results.length) status = `<p class="online-status">${onlineSearch.outcomes.some(o => o.status === "ok") ? "已接入的免费渠道暂无匹配作品；这不代表全网没有这本书。你仍可导入自己的 TXT。" : "免费渠道暂未返回有效结果，请查看连接详情；这不表示没有这本书。"}</p>`;
-  if (onlineSearch.phase === "error") status = `<p class="online-error" role="alert">${escapeHTML(onlineSearch.message)}</p>`;
+  if (onlineSearch.phase === "error") status = `<p class="online-error" role="alert">${escapeHTML(onlineSearch.message)}</p>${onlineSearch.auth ? '<button class="secondary-button" data-nav="settings">检查私人书源</button>' : '<button class="secondary-button" data-retry-query>重新搜索</button>'}`;
   if (onlineSearch.phase === "idle") status = `<div class="search-idle">${uiIcon("book",46)}<h2>想读哪一本？</h2><p>输入书名或作者，<br>找到后再选择阅读来源。</p></div>`;
   if (onlineSearch.phase === "success") status = `<div class="online-status" role="status">${isOnlineBook(library.find(book => book.id === onlineSearch.savedId)) ? "目录和首章已保存，后续章节阅读时联网加载。" : "正文已保存到这台设备。"}<button class="primary-button" data-open-book="${escapeHTML(onlineSearch.savedId)}">开始阅读</button></div>`;
-  if (onlineSearch.phase === "cancelled") status = '<p class="online-status">已取消，未将未下载完整的内容加入书架。</p>';
+  if (onlineSearch.phase === "cancelled") status = '<p class="online-status">已停止请求。</p>';
   return shell(`
-    <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div><button class="text-button" data-action="import">${uiIcon("upload",17)}导入</button></header>
-    <div class="page-heading"><h1>找书</h1><span>遇见下一段故事</span></div>
+    <header class="topbar"><h1 class="wordmark">找书</h1><button class="text-button" data-action="import">${uiIcon("upload",17)}导入</button></header>
+
     <form class="search-box" id="search-form">${uiIcon("search",20)}<input id="book-query" placeholder="输入书名或作者" aria-label="搜索书名或作者" value="${escapeHTML(onlineSearch.query)}" maxlength="100" autocomplete="off" enterkeyhint="search" ${busy ? "disabled" : ""} /><button aria-label="搜索" ${busy ? "disabled" : ""}>搜索</button></form>
     ${status}
-    ${onlineSearch.outcomes.length ? `<div class="search-results-caption"><span>${groupOnlineResults(onlineSearch.results).length} 部作品</span><details class="source-outcomes"><summary>${onlineSearch.outcomes.filter(o=>o.status==="ok").length} / ${onlineSearch.outcomes.length} 个渠道已响应</summary>${onlineSearch.outcomes.map(o => `<p class="${o.status === "ok" ? "online-status" : "online-error"}"><strong>${escapeHTML(o.name)}</strong> · ${o.status === "ok" ? `匹配 ${o.results.length} 项` : escapeHTML(o.error)}</p>`).join("")}</details></div>` : ""}
-    ${busy && onlineSearch.phase !== "saving" ? '<button class="secondary-button" data-online-action="cancel">取消</button>' : ""}
+    ${onlineSearch.outcomes.length && onlineSearch.phase !== "searching" ? `<div class="search-results-caption"><span>${groupOnlineResults(onlineSearch.results).length} 部作品</span><details class="source-outcomes"><summary>${onlineSearch.outcomes.filter(o=>o.status==="ok").length} / ${onlineSearch.outcomes.length} 个渠道可用</summary>${onlineSearch.outcomes.map(o => `<p class="${o.status === "ok" ? "online-status" : "online-error"}"><strong>${escapeHTML(o.name)}</strong> · ${o.status === "ok" ? `匹配 ${o.results.length} 项` : escapeHTML(o.error)}</p>`).join("")}</details></div>` : ""}
+    ${busy && onlineSearch.phase !== "searching" && onlineSearch.phase !== "saving" ? '<button class="secondary-button" data-online-action="cancel">取消</button>' : ""}
     ${preview ? `<article class="online-preview"><span class="source-tag">正文预览 · ${escapeHTML(preview.sourceName)}</span><h2>${escapeHTML(preview.title)}</h2><p class="subtle">${escapeHTML(preview.author)} · ${preview.chapterCount ? `${preview.chapterCount} 条目录` : "单篇作品"}</p><p class="online-preview-text">${escapeHTML(preview.first.text.slice(0, 420))}${preview.first.text.length > 420 ? "…" : ""}</p><details class="source-information"><summary>来源与版本说明</summary><p class="source-credit">${escapeHTML(preview.sourceNotice || "来源说明见原文页面")}</p><a href="${escapeHTML(safeSourceUrl(preview.sourceUrl))}" target="_blank" rel="noopener noreferrer">查看原站</a></details><p class="cache-note">${preview.readingMode === "online" ? "先保存首章，其他章节随读缓存。" : "下载成功后，可以离线阅读。"}</p>${onlineSearch.phase === "downloading" ? `<p id="online-progress" class="online-status" role="status">${progress ? `已获取 ${progress.done} 章 · ${escapeHTML(progress.title)}` : "正在准备下载…"}</p>` : ""}${onlineSearch.phase === "saving" ? '<p role="status">正在保存…</p>' : ""}<button class="primary-button" data-online-action="download" ${busy ? "disabled" : ""}>放入书架 ${uiIcon("plus",17)}</button></article>` : ""}
-    <div class="result-list" id="result-list">${groupOnlineResults(onlineSearch.results, onlineSearch.query).map(group => resultGroupCard(group, busy)).join("")}</div>
+    <div class="result-list" id="result-list">${groupOnlineResults(onlineSearch.results, onlineSearch.query).map(group => resultGroupCard(group, busy && onlineSearch.phase !== "searching")).join("")}</div>
     <details class="source-information search-source-note"><summary>关于书源</summary><p>自动查询已接入的免费渠道，不是全网检索。同名不同作者分别展示。第三方转载来源的授权未核实；免费不等于已获版权授权。可在预览中查看来源、版本和读取范围。</p></details>
   `, "search");
 }
@@ -551,50 +587,63 @@ function groupOnlineResults(items, query = "") {
   return [...groups.values()].sort((a, b) => Number(normalize(b.title) === normalize(query)) - Number(normalize(a.title) === normalize(query)));
 }
 function resultGroupCard(group, busy) {
-  return `<article class="book-result-group"><div class="book-result-heading"><div class="result-cover">${escapeHTML(group.title.slice(0, 6))}</div><div><h2>${escapeHTML(group.title)}</h2><p class="result-meta">${escapeHTML(group.author)}</p><span class="source-tag">${group.channels.length} 个免费渠道</span></div></div><div class="book-result-channels">${group.channels.map(({item,index}) => `<div class="book-result-channel"><div><strong>${escapeHTML(item.sourceName)}</strong><small>${escapeHTML(item.accessLabel || "免费渠道 · 正文待核验")}</small></div><button class="add-button" data-online-preview="${index}" ${busy ? "disabled" : ""}>预览 ${uiIcon("arrow",13)}</button></div>`).join("")}</div></article>`;
+  return `<article class="book-result-group"><div class="book-result-heading">${bookCoverMarkup(group)}<div><h2>${escapeHTML(group.title)}</h2><p class="result-meta">${escapeHTML(group.author)}</p></div></div><div class="book-result-channels">${group.channels.map(({item,index}) => `<div class="book-result-channel"><div><strong>${escapeHTML(item.sourceName)}</strong><small>${escapeHTML(item.accessLabel || "免费渠道 · 正文待核验")}</small></div><button class="add-button" data-online-preview="${index}" ${busy ? "disabled" : ""}>预览 ${uiIcon("arrow",13)}</button></div>`).join("")}</div></article>`;
 }
 
 
 function privateSourceCard() {
   const config = QrxSources.configuration();
+  if (config.restoring) return '<p role="status">正在读取本机连接…</p>';
   const expanded = !config.configured || sourceConnection.busy || sourceConnection.message;
-  return `<article class="settings-card private-source-card"><details class="connection-details" ${expanded ? "open" : ""}><summary><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><span><strong>私人书源</strong><small>${config.configured ? "密钥已保存在此设备" : "连接后可在线找书"}</small></span><span class="disclosure-chevron" aria-hidden="true">⌄</span></summary><div class="connection-body"><p>${config.configured ? "已保存此设备的连接密钥。可以测试连接或更新密钥。" : "填写私人访问密钥，连接你自己的书源后台。"}</p><span class="source-endpoint">${escapeHTML(config.url)}</span><form id="source-connect-form"><label for="source-private-key">访问密钥</label><input id="source-private-key" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="${config.configured ? "已保存；留空可测试连接" : "粘贴 Render 的 QRX_API_TOKEN"}" ${sourceConnection.busy ? "disabled" : ""} /><p class="source-key-note">仅保存在此设备，不随书架备份导出。请勿分享密钥或截图。</p><button class="primary-button" ${sourceConnection.busy ? "disabled" : ""}>${sourceConnection.busy ? "正在连接…" : config.configured ? "测试 / 更新连接" : "连接并保存"}</button></form>${sourceConnection.message ? `<p class="${sourceConnection.error ? "online-error" : "online-status"}" role="status">${escapeHTML(sourceConnection.message)}</p>` : ""}${config.configured ? '<div class="source-link-actions"><button class="text-button" data-nav="search">去找书</button><button class="text-button" data-forget-source>清除此设备密钥</button></div>' : ""}<details class="source-information"><summary>密钥在哪里？</summary><p>在 Render 的 Environment 页面复制 QRX_API_TOKEN 的值。免费后台休眠后，首次连接可能需要约一分钟。清除此设备密钥不会删除书籍，也不会撤销后台密钥；如需撤销，请到 Render 更换密钥。</p></details></div></details></article>`;
+  return `<article class="settings-card private-source-card"><details class="connection-details" ${expanded ? "open" : ""}><summary><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><span><strong>私人书源</strong><small>${config.configured ? "已保存 · 找书时自动使用" : "连接后可在线找书"}</small></span><span class="disclosure-chevron" aria-hidden="true">⌄</span></summary><div class="connection-body"><p>${config.configured ? "可以直接找书，只有更换密钥时才需要重新输入。" : "首次连接请在常用的主屏幕 App 内保存一次。"}</p><span class="source-endpoint">${escapeHTML(config.url)}</span>${config.configured ? '<button class="secondary-button" data-test-source>测试已保存的连接</button><details class="change-key"><summary>更换密钥</summary>' : ""}<form id="source-connect-form"><label for="source-private-key">访问密钥</label><input id="source-private-key" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="${config.configured ? "粘贴新密钥" : "粘贴 Render 的 QRX_API_TOKEN"}" ${sourceConnection.busy ? "disabled" : ""} /><p class="source-key-note">仅保存在此设备，不随书架备份导出。请勿分享密钥或截图。</p><button class="primary-button" ${sourceConnection.busy ? "disabled" : ""}>${sourceConnection.busy ? "正在连接…" : config.configured ? "验证并更换" : "连接并保存"}</button></form>${config.configured ? "</details>" : ""}${sourceConnection.message ? `<p class="${sourceConnection.error ? "online-error" : "online-status"}" role="status">${escapeHTML(sourceConnection.message)}</p>` : ""}${config.configured ? '<div class="source-link-actions"><button class="text-button" data-nav="search">去找书</button><button class="text-button" data-forget-source>清除此设备密钥</button></div>' : ""}<details class="source-information"><summary>密钥在哪里？</summary><p>在 Render 的 Environment 页面复制 QRX_API_TOKEN 的值。免费后台休眠后，首次连接可能需要约一分钟。清除此设备密钥不会删除书籍，也不会撤销后台密钥；如需撤销，请到 Render 更换密钥。</p></details></div></details></article>`;
 }
 
 
-async function connectPrivateSource() {
+async function connectPrivateSource(testSaved = false) {
   if (sourceConnection.busy) return;
   const input = document.querySelector('#source-private-key');
-  const value = input?.value || ''; if (input) input.value = '';
+  const value = testSaved ? '' : input?.value || '';
+  if (!testSaved && !value.trim()) { input?.focus(); return; }
+  if (input) input.value = '';
   sourceConnection.busy = true; sourceConnection.error = false;
   sourceConnection.message = '正在验证连接；免费后台可能正在唤醒，请稍等。'; render();
-  try { const result = await QrxSources.connect(value); sourceConnection.message = `连接成功，已接入 ${result.count} 个免费渠道。`; }
+  try { const result = await QrxSources.connect(value); if (!testSaved) resetSearch(); sourceConnection.message = `连接成功，已接入 ${result.count} 个免费渠道。`; }
   catch (error) { sourceConnection.error = true; sourceConnection.message = error?.message || '连接没有成功，请稍后重试'; }
   finally { sourceConnection.busy = false; render(); }
 }
-function forgetPrivateSource() {
-  try { QrxSources.forget(); onlineSearch.controller?.abort(); onlineSearch.task++; onlineSearch.phase = 'idle'; onlineSearch.results = []; onlineSearch.outcomes = []; onlineSearch.preview = null; sourceConnection.error = false; sourceConnection.message = '已清除此设备密钥，书籍、书签和进度没有改变。'; }
+function resetSearch() {
+  onlineSearch.controller?.abort();
+  onlineSearch.task++;
+  Object.assign(onlineSearch, {query:'',phase:'idle',results:[],outcomes:[],preview:null,savedId:'',message:''});
+}
+async function forgetPrivateSource() {
+  if (sourceConnection.busy) return;
+  sourceConnection.busy = true;
+  resetSearch();
+  cancelRemoteChapterRead();
+  try { await QrxSources.forget(); sourceConnection.error = false; sourceConnection.message = '密钥已清除。书籍、书签和进度已保留。'; }
   catch { sourceConnection.error = true; sourceConnection.message = '浏览器暂时无法清除密钥，请稍后重试。'; }
+  sourceConnection.busy = false;
   render();
 }
 
 function settingsScreen() {
   const themeName = { bamboo: "竹影绿", paper: "纸本白", night: "松烟夜" }[settings.theme];
   return shell(`
-    <header class="topbar"><div class="brand wordmark">清如许<span>私人书房</span></div></header>
-    <div class="page-heading"><h1>我的</h1><span>按自己的习惯读</span></div>
+    <header class="topbar"><h1 class="wordmark">我的</h1></header>
+
     <p class="privacy-note">书架和阅读记录，只留在这台设备。</p>
     <div class="settings-group">
       <section class="settings-section" aria-labelledby="reading-preferences"><h2 id="reading-preferences">阅读偏好</h2><div class="settings-stack">
         <article class="settings-card theme-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><div><h3>阅读主题</h3><p>当前：${themeName}</p></div></div><div class="theme-options"><button class="theme-choice ${settings.theme === "bamboo" ? "selected" : ""}" data-theme="bamboo" aria-label="竹影绿" aria-pressed="${settings.theme === "bamboo"}"><span>竹影绿</span></button><button class="theme-choice ${settings.theme === "paper" ? "selected" : ""}" data-theme="paper" aria-label="纸本白" aria-pressed="${settings.theme === "paper"}"><span>纸本白</span></button><button class="theme-choice ${settings.theme === "night" ? "selected" : ""}" data-theme="night" aria-label="松烟夜" aria-pressed="${settings.theme === "night"}"><span>松烟夜</span></button></div></article>
-        <article class="settings-card reading-help"><h3>左右翻页，轻点调节</h3><p>点击阅读页中央，打开目录、书签和字号设置。</p></article>
+
       </div></section>
       <section class="settings-section" aria-labelledby="local-library"><h2 id="local-library">本机书架</h2><div class="settings-stack">
         <article class="settings-card import-settings"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("upload",21)}</span><div><h3>导入小说</h3><p>支持多种中文编码的 TXT，原文件不会改动。</p></div></div><button class="secondary-button" data-action="import">导入 TXT</button></article>
         <article class="settings-card backup-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("shelf",21)}</span><div><h3>书架备份</h3><p>保存小说、进度、书签和阅读设置。</p></div></div><span class="backup-summary">当前 ${library.length} 本书；恢复时保留现有书架。</span><div class="backup-actions"><button class="secondary-button" data-backup-action="choose">恢复备份</button><button class="primary-button" data-backup-action="export">导出备份</button></div></article>
       </div></section>
       <section class="settings-section" aria-labelledby="source-settings"><h2 id="source-settings">书源与连接</h2>${privateSourceCard()}</section>
-      <article class="settings-card about-edition"><span class="edition-mark" aria-hidden="true">清</span><h3>清如许 v36.9</h3><p>无需注册，只留下自己的藏书。</p></article>
+      <article class="settings-card about-edition"><h3>清如许 v37.0</h3></article>
     </div>
   `, "settings");
 }
@@ -891,10 +940,19 @@ function bindEvents() {
   QrxUpgrades.bind();
   document.querySelector('#source-connect-form')?.addEventListener('submit', event => { event.preventDefault(); void connectPrivateSource(); });
   document.querySelector('[data-forget-source]')?.addEventListener('click', forgetPrivateSource);
-  document.querySelectorAll("[data-nav]").forEach((el) => el.addEventListener("click", () => { cancelRemoteChapterRead(); view = el.dataset.nav; render(); }));
+  document.querySelector('[data-test-source]')?.addEventListener('click', () => connectPrivateSource(true));
+  document.querySelectorAll("[data-nav]").forEach((el) => el.addEventListener("click", () => { cancelRemoteChapterRead(); view = el.dataset.nav; render(); if (view === 'search' && QrxSources.available && navigator.onLine) QrxSources.list().catch(() => {}); }));
   document.querySelectorAll("[data-open-book]:not(.book-card)").forEach((el) => el.addEventListener("click", () => openBook(el.dataset.openBook)));
   document.querySelectorAll(".book-card[data-open-book]").forEach(bindBookCardGesture);
   const shelfSearch = document.querySelector("#shelf-query");
+  document.querySelector('[data-filter-toggle]')?.addEventListener('click', event => {
+    const filter = document.querySelector('#shelf-filter');
+    shelfSearchOpen = filter.hidden;
+    filter.hidden = !shelfSearchOpen;
+    event.currentTarget.setAttribute('aria-expanded',String(shelfSearchOpen));
+    if (shelfSearchOpen) shelfSearch.focus();
+    else { shelfQuery = shelfSearch.value = ''; filterShelfBooks(''); }
+  });
   if (shelfSearch) {
     shelfSearch.addEventListener("input", () => {
       shelfQuery = shelfSearch.value;
@@ -904,6 +962,7 @@ function bindEvents() {
   }
   document.querySelectorAll("[data-shelf-sort]").forEach((el) => el.addEventListener("click", () => {
     const nextSort = el.dataset.shelfSort;
+    el.closest('details')?.removeAttribute('open');
     if (!["recent", "imported", "title"].includes(nextSort) || nextSort === settings.shelfSort) return;
     settings.shelfSort = nextSort;
     persistSettings();
@@ -924,6 +983,7 @@ function bindEvents() {
   document.querySelectorAll("[data-online-action]").forEach((el) => el.addEventListener("click", () => el.dataset.onlineAction === "cancel" ? cancelOnlineTask() : downloadOnlineBook()));
   document.querySelectorAll("[data-theme]").forEach((el) => el.addEventListener("click", () => { settings.theme = el.dataset.theme; persist(); render(); }));
   const form = document.querySelector("#search-form");
+  document.querySelector('[data-retry-query]')?.addEventListener('click', () => runOnlineSearch(onlineSearch.query));
   if (form) form.addEventListener("submit", (event) => { event.preventDefault(); runOnlineSearch(document.querySelector("#book-query").value); });
   document.querySelectorAll("[data-reader-action]").forEach((el) => el.addEventListener("click", () => readerAction(el.dataset.readerAction)));
 
@@ -1261,7 +1321,7 @@ async function openBook(id) {
 function readerAction(action) {
   if (action === "back") { cancelRemoteChapterRead(); updateProgress(true); view = "shelf"; render(); return; }
   if (action === "chapters") { reader.sheetOpen = true; reader.sheetTab = "chapters"; reader.chapterQuery = ""; reader.menuOpen = false; reader.settingsOpen = false; render(); return; }
-  if (action === "close-chapters") { reader.sheetOpen = false; reader.chapterQuery = ""; reader.menuOpen = true; render(); return; }
+  if (action === "close-chapters") { cancelRemoteChapterRead(); reader.sheetOpen = false; reader.chapterQuery = ""; reader.menuOpen = true; render(); return; }
   if (action === "show-chapters") { reader.sheetTab = "chapters"; render(); return; }
   if (action === "show-bookmarks") { reader.sheetTab = "bookmarks"; render(); return; }
   if (action === "toggle-chapter-order") { reader.chapterOrder = reader.chapterOrder === "desc" ? "asc" : "desc"; render(); return; }
@@ -1488,6 +1548,7 @@ function cancelOnlineTask() {
 function onlineFailure(error, task) {
   if (task.id !== onlineSearch.task || task.signal.aborted) return;
   onlineSearch.phase = "error";
+  onlineSearch.auth = Boolean(error?.auth);
   onlineSearch.message = error?.message || "暂时无法读取书源，请稍后重试。";
   refreshOnlineSearch();
 }
@@ -1497,19 +1558,31 @@ async function runOnlineSearch(value) {
   const query = String(value || "").trim().slice(0, 100);
   if (!query) { showToast("请输入书名"); return; }
   const task = beginOnlineTask("searching");
+  onlineSearch.slow = false;
+  onlineSearch.total = 0;
+  const slow = setTimeout(() => {
+    if (task.id !== onlineSearch.task || onlineSearch.phase !== 'searching' || onlineSearch.outcomes.length) return;
+    onlineSearch.slow = true;
+    refreshOnlineSearch();
+  }, 4500);
   onlineSearch.query = query;
   onlineSearch.results = [];
   onlineSearch.outcomes = [];
   onlineSearch.preview = null;
   refreshOnlineSearch();
   try {
-    const data = await QrxSources.search(query, task.signal);
+    const data = await QrxSources.search(query, task.signal, partial => {
+      if (task.id !== onlineSearch.task || task.signal.aborted || onlineSearch.phase !== 'searching') return;
+      Object.assign(onlineSearch,partial);
+      refreshOnlineSearch();
+    });
     if (task.id !== onlineSearch.task) return;
     onlineSearch.results = data.results;
     onlineSearch.outcomes = data.outcomes;
     onlineSearch.phase = "results";
     refreshOnlineSearch();
   } catch (error) { onlineFailure(error, task); }
+  finally { clearTimeout(slow); }
 }
 
 async function previewOnlineBook(index) {
@@ -2332,3 +2405,12 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
 initializeBatteryStatus();
 render();
 libraryReadyPromise = hydrateLibrary();
+QrxSources.ready.then(() => {
+  if (view === 'search' || view === 'settings') render();
+});
+window.addEventListener('qrx-connection-change', () => {
+  resetSearch();
+  cancelRemoteChapterRead();
+  sourceConnection.message = '';
+  if (view === 'search' || view === 'settings') render();
+});
