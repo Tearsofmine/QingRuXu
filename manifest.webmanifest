@@ -1,7 +1,7 @@
 {
   "name": "清如许 · 小说阅读",
   "short_name": "清如许",
-  "description": "一款竹青护眼的中文小说阅读器原型。",
+  "description": "清如许中文阅读器，支持离线阅读、前情回顾、听书与阅读手记。",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#edf5ed",
