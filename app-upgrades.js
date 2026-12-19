@@ -54,7 +54,7 @@ globalThis.QrxUpgrades=(()=>{
     page.querySelector('.reader-text').textContent=pages[reader.page];root.querySelector('.reader-chapter-label').textContent=chapter.title;
     const progress=Math.round(calculateReadingProgress(book,reader.chapter,reader.page,pages)*100);root.querySelector('.reader-progress span').style.width=`${progress}%`;
     const footer=root.querySelectorAll('.reader-footer span');footer[0].textContent=`${reader.page+1} / ${pages.length}`;footer[1].textContent=`${progress}%`;
-    if(reader.transitionDirection){void page.offsetWidth;page.classList.add(`page-turn-${settings.pageTurn}-${reader.transitionDirection}`);reader.transitionDirection='';}syncReaderStatus();
+    if(reader.transitionDirection){void page.offsetWidth;page.classList.add(`page-turn-${settings.pageTurn}-${reader.transitionDirection}`);reader.transitionDirection='';}Qrx38.sync();syncReaderStatus();
   }
   function sheet(book){
     if(!reader.sheetOpen)return '';

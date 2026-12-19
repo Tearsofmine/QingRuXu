@@ -1,0 +1,19 @@
+.qa { color:var(--r-ink); padding-block:8px 16px; overflow-wrap:anywhere }
+.qa .qa-form { display:flex; align-items:center; gap:8px; border:1px solid var(--r-line); border-radius:14px; padding:4px; background:var(--r-paper) }
+.qa .qa-field { flex:1; min-width:0; font:inherit; font-size:16px; border:0; background:none; color:inherit; padding:10px; appearance:none }
+.qa .qa-field::placeholder { color:var(--r-muted) }
+.qa button { min-height:44px; font:inherit; font-size:14px; border:0; color:var(--r-accent); background:transparent; text-align:left; border-radius:10px; padding:0 12px }
+.qa button:focus-visible,.qa input:focus-visible { outline:2px solid var(--r-accent) }
+.qa .qa-send { color:var(--r-paper); background:var(--r-accent); font-weight:650; padding:0 16px }
+.qa .qa-note { font-size:13px; line-height:1.65; color:var(--r-muted); margin:10px 0 }
+.qa .qa-note:empty { display:none }
+.qa .qa-title { font:600 18px/1.55 var(--r-serif); margin:24px 0 8px; color:inherit }
+.qa .qa-suggest,.qa .qa-hit { display:block; width:100%; padding:12px 0; border-bottom:1px solid var(--r-line); border-radius:0; line-height:1.65 }
+.qa .qa-suggest::after { content:' ›'; float:right; padding-left:6px }
+.qa .qa-hit span { display:block; color:var(--r-ink); font:500 16px/1.8 var(--r-serif); margin-top:5px; white-space:pre-wrap }
+.qa .qa-hit small { font:600 13px/1.5 system-ui }
+.qa .qa-selected { padding-inline:12px; border-radius:8px; background:var(--r-soft) }
+.qa .qa-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px }
+.qa .qa-option { background:var(--r-soft) }
+.qa .qa-manual { width:100%; height:128px; border:1px solid var(--r-line); border-radius:8px; background:var(--r-paper); color:inherit; margin-top:8px; font-size:16px; padding:10px; user-select:text; -webkit-user-select:text }
+.qa .qa-hit mark { background:var(--r-soft); color:var(--r-accent); font-weight:700; border-radius:3px }

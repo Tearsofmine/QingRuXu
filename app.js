@@ -97,6 +97,7 @@ function render() {
   document.body.classList.toggle("reader-active", view === "reader");
   if (transitionDirection && reader.transitionDirection === transitionDirection) reader.transitionDirection = "";
   bindEvents();
+  Qrx38.sync();
   syncReaderStatus();
 }
 
@@ -633,6 +634,7 @@ function settingsScreen() {
     <header class="topbar"><h1 class="wordmark">我的</h1></header>
 
     <p class="privacy-note">书架和阅读记录，只留在这台设备。</p>
+    ${Qrx38.journalLinks()}
     <div class="settings-group">
       <section class="settings-section" aria-labelledby="reading-preferences"><h2 id="reading-preferences">阅读偏好</h2><div class="settings-stack">
         <article class="settings-card theme-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("book",21)}</span><div><h3>阅读主题</h3><p>当前：${themeName}</p></div></div><div class="theme-options"><button class="theme-choice ${settings.theme === "bamboo" ? "selected" : ""}" data-theme="bamboo" aria-label="竹影绿" aria-pressed="${settings.theme === "bamboo"}"><span>竹影绿</span></button><button class="theme-choice ${settings.theme === "paper" ? "selected" : ""}" data-theme="paper" aria-label="纸本白" aria-pressed="${settings.theme === "paper"}"><span>纸本白</span></button><button class="theme-choice ${settings.theme === "night" ? "selected" : ""}" data-theme="night" aria-label="松烟夜" aria-pressed="${settings.theme === "night"}"><span>松烟夜</span></button></div></article>
@@ -640,10 +642,10 @@ function settingsScreen() {
       </div></section>
       <section class="settings-section" aria-labelledby="local-library"><h2 id="local-library">本机书架</h2><div class="settings-stack">
         <article class="settings-card import-settings"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("upload",21)}</span><div><h3>导入小说</h3><p>支持多种中文编码的 TXT，原文件不会改动。</p></div></div><button class="secondary-button" data-action="import">导入 TXT</button></article>
-        <article class="settings-card backup-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("shelf",21)}</span><div><h3>书架备份</h3><p>保存小说、进度、书签和阅读设置。</p></div></div><span class="backup-summary">当前 ${library.length} 本书；恢复时保留现有书架。</span><div class="backup-actions"><button class="secondary-button" data-backup-action="choose">恢复备份</button><button class="primary-button" data-backup-action="export">导出备份</button></div></article>
+        <article class="settings-card backup-card"><div class="setting-heading"><span class="setting-symbol" aria-hidden="true">${uiIcon("shelf",21)}</span><div><h3>书架备份</h3><p>保存小说、进度、书签、阅读手记和阅读设置。</p></div></div><span class="backup-summary">当前 ${library.length} 本书；恢复时保留现有书架。</span><div class="backup-actions"><button class="secondary-button" data-backup-action="choose">恢复备份</button><button class="primary-button" data-backup-action="export">导出备份</button></div></article>
       </div></section>
       <section class="settings-section" aria-labelledby="source-settings"><h2 id="source-settings">书源与连接</h2>${privateSourceCard()}</section>
-      <article class="settings-card about-edition"><h3>清如许 v37.0</h3></article>
+      <article class="settings-card about-edition"><h3>清如许 v38.0</h3></article>
     </div>
   `, "settings");
 }
@@ -666,7 +668,7 @@ function readerScreen() {
   const transitionClass = reader.transitionDirection ? `page-turn-${settings.pageTurn}-${reader.transitionDirection}` : "";
   return `<section data-book-id="${escapeHTML(book.id)}" class="reader theme-${settings.theme} ${reader.menuOpen ? "menu-open" : ""}" style="--reader-font-size:${settings.fontSize}px;--reader-font-family:${fontFamily};--reader-font-weight:${fontWeight};--reader-line-height:${lineHeight}">
     <header class="reader-header"><button class="icon-button" data-reader-action="back" aria-label="返回书架">‹</button><span class="reader-chapter-label">${escapeHTML(chapter.title)}</span>${readerStatusMarkup()}</header>
-    <div class="reader-top-menu ${reader.menuOpen ? "open" : ""}"><button class="reader-bookmark-action ${isBookmarked ? "active" : ""}" data-reader-action="toggle-bookmark"><span aria-hidden="true">${isBookmarked ? "◆" : "◇"}</span><strong>${bookmarkLabel}</strong>${bookmarks.length ? `<em>${bookmarks.length}</em>` : ""}</button></div>
+    <div class="reader-top-menu ${reader.menuOpen ? "open" : ""}">${Qrx38.menu()}<button class="reader-bookmark-action ${isBookmarked ? "active" : ""}" data-reader-action="toggle-bookmark"><span aria-hidden="true">${isBookmarked ? "◆" : "◇"}</span><strong>${bookmarkLabel}</strong>${bookmarks.length ? `<em>${bookmarks.length}</em>` : ""}</button></div>
     <div class="reader-menu ${reader.menuOpen ? "open" : ""}" id="reader-menu">
       <div class="reader-settings ${reader.settingsOpen ? "open" : ""}">
         <div class="reader-settings-row"><span>字体</span><div class="reader-settings-control"><button class="${settings.fontFamily === "sans" ? "active" : ""}" data-reader-action="font-sans">黑体</button><button class="${settings.fontFamily === "song" ? "active" : ""}" data-reader-action="font-song">宋体</button></div></div>
@@ -796,8 +798,14 @@ function paginateByVisibleHeight(source, fontSize, title) {
     while (cursor < source.length && /\s/.test(source[cursor])) cursor += 1;
     if (cursor >= source.length) break;
     let low = cursor + 1;
-    let high = source.length;
-    let best = cursor;
+    // Bound layout work to about one page, even for unchaptered TXT.
+    let span = 384;
+    while (cursor + span < source.length && fits(source.slice(cursor, cursor + span).trimEnd(), pages.length === 0)) {
+      low = cursor + span + 1;
+      span *= 2;
+    }
+    let high = Math.min(cursor + span, source.length);
+    let best = low - 1;
     while (low <= high) {
       const middle = Math.floor((low + high) / 2);
       if (fits(source.slice(cursor, middle).trimEnd(), pages.length === 0)) {
@@ -824,6 +832,9 @@ function naturalPageBreak(text, start, fittedEnd) {
     const character = text[index - 1];
     if (character === "\n" || /[。！？；…]/.test(character)) return index;
   }
+  // Keep a supplementary CJK character / emoji intact on hard breaks.
+  if (fittedEnd > start && /[\uD800-\uDBFF]/.test(text[fittedEnd - 1]) &&
+      /[\uDC00-\uDFFF]/.test(text[fittedEnd])) return fittedEnd - start > 1 ? fittedEnd - 1 : fittedEnd + 1;
   return fittedEnd;
 }
 
@@ -920,7 +931,7 @@ function setReaderAnchorFromPage(book) {
 }
 
 function bookmarkMatchesCurrentPosition(book, bookmark, currentOffset) {
-  if (bookmark.chapter !== reader.chapter) return false;
+  if (bookmark.kind === "quote" || bookmark.chapter !== reader.chapter) return false;
   if (Number.isFinite(bookmark.charOffset)) return bookmark.charOffset === currentOffset;
   return resolveReadingPage(book, bookmark).page === reader.page;
 }
@@ -937,6 +948,8 @@ function calculateReadingProgress(book, chapterIndex, page, pages) {
 }
 
 function bindEvents() {
+  app.querySelectorAll("[data-journal]").forEach(button =>
+    button.addEventListener("click", () => QrxJournal.open(button.dataset.journal)));
   QrxUpgrades.bind();
   document.querySelector('#source-connect-form')?.addEventListener('submit', event => { event.preventDefault(); void connectPrivateSource(); });
   document.querySelector('[data-forget-source]')?.addEventListener('click', forgetPrivateSource);
@@ -1316,9 +1329,22 @@ async function openBook(id) {
   reader = { bookId: id, chapter: location.chapter, page: location.page, anchorOffset, menuOpen: false, sheetOpen: false, sheetTab: "chapters", chapterOrder: "asc", chapterQuery: "", settingsOpen: false, transitionDirection: "" };
   view = "reader";
   render();
+  // A gentle shortcut on resuming an older book. Never block the reading flow.
+  if (book.lastReadAt && Date.now() - book.lastReadAt >= 7 * 86400000 &&
+      (reader.chapter > 0 || reader.page > 0)) {
+    const hint = document.createElement("button");
+    hint.className = "r-resume";
+    hint.textContent = "回顾前情";
+    hint.onclick = () => { hint.replaceWith(chapter.title); Qrx38.open(); };
+    document.querySelector(".reader-header .reader-chapter-label")?.replaceChildren(hint);
+    setTimeout(() => { if (hint.isConnected) hint.replaceWith(chapter.title); }, 8000);
+  }
 }
 
 function readerAction(action) {
+  if (action === "pick-quote") return Qrx38.pickQuote();
+  if (action === "recall") return Qrx38.open();
+  if (action === "narrate") return QrxNarration.open();
   if (action === "back") { cancelRemoteChapterRead(); updateProgress(true); view = "shelf"; render(); return; }
   if (action === "chapters") { reader.sheetOpen = true; reader.sheetTab = "chapters"; reader.chapterQuery = ""; reader.menuOpen = false; reader.settingsOpen = false; render(); return; }
   if (action === "close-chapters") { cancelRemoteChapterRead(); reader.sheetOpen = false; reader.chapterQuery = ""; reader.menuOpen = true; render(); return; }
@@ -1464,6 +1490,7 @@ function adjustFontSize(delta) {
 }
 
 function updateProgress(immediate = false) {
+  if (view !== "reader" || Qrx38.previewing()) return;
   const book = currentBook();
   if (!book) return;
   const chapter = book.chapters[reader.chapter];
@@ -1719,6 +1746,7 @@ function sanitizeBackupBook(value, index) {
       ...position,
       id: /^[a-z0-9][a-z0-9_-]{0,159}$/i.test(sourceBookmarkId) ? sourceBookmarkId : newBookmarkId(),
       chapterTitle: String(bookmark.chapterTitle || chapters[position.chapter].title).slice(0, 120),
+      ...(bookmark.kind === "quote" ? {kind: "quote"} : {}),
       excerpt: String(bookmark.excerpt || "").slice(0, 180),
       createdAt: Math.max(0, Number(bookmark.createdAt) || 0)
     };
@@ -1758,7 +1786,7 @@ function parseBackupPayload(text) {
   if (!source || source.format !== BACKUP_FORMAT || !Array.isArray(source.books)) throw createBackupError("backup-format");
   if (Number(source.version) > BACKUP_VERSION) throw createBackupError("backup-version");
   const books = source.books.map(sanitizeBackupBook);
-  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: source.exportedAt || "", settings: sanitizeBackupSettings(source.settings), books };
+  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: source.exportedAt || "", settings: sanitizeBackupSettings(source.settings), books, journal: source.journal };
 }
 
 function backupBookmarkKey(bookmark) {
@@ -1825,7 +1853,7 @@ async function exportLibraryBackup() {
   render();
   try {
     const exportedAt = new Date().toISOString();
-    const payload = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt, settings: sanitizeBackupSettings(settings), books: library };
+    const payload = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt, settings: sanitizeBackupSettings(settings), books: library, journal: QrxJournal.exportData() };
     const blob = new Blob([JSON.stringify(payload)], { type: "application/json;charset=utf-8" });
     const day = exportedAt.slice(0, 10);
     const fileName = `清如许备份-${day}.qrxbackup.json`;
@@ -1892,7 +1920,11 @@ async function restoreBackup() {
     backupSession = emptyBackupSession();
     view = "shelf";
     render();
-    showToast(`恢复完成：新增 ${result.added} 本，合并 ${result.merged} 本`);
+    let statsOK = !payload.journal;
+    if (payload.journal) {
+      try { statsOK = QrxJournal.merge(payload.journal, payload.books); } catch { statsOK = false; }
+    }
+    showToast(statsOK ? `恢复完成：新增 ${result.added} 本，合并 ${result.merged} 本` : "书架已恢复，阅读统计未完整合并");
   } catch (error) {
     library = previousLibrary;
     settings = previousSettings;
